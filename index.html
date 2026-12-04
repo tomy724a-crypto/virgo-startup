@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#06110f">
+  <title>VIRGO · 处女座启动动画</title>
+  <style>
+    * { box-sizing: border-box }
+    html, body { margin: 0; min-height: 100%; background: #050b0b; color: #efe8d5 }
+    body { min-height: 100svh; display: grid; place-items: center; font-family: system-ui,"Microsoft YaHei",sans-serif }
+    main { width: 100%; display: grid; justify-items: center }
+    canvas { display: block; width: min(100vw, calc((100svh - 66px) * 16 / 9)); height: auto; background: #050b0b }
+    .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 10px 14px }
+    button { min-width: 76px; min-height: 40px; padding: 8px 12px; border: 1px solid #527267; border-radius: 5px; background: #101c18; color: #f1e7cb; font: inherit; cursor: pointer }
+    button:hover { background: #22352d }
+    button:focus-visible { outline: 2px solid #e3c487; outline-offset: 3px }
+    main:fullscreen, main.is-immersive { background: #050b0b; align-content: center }
+    main.is-immersive { position: fixed; inset: 0; z-index: 1 }
+    main:fullscreen canvas, main.is-immersive canvas { width: min(100vw, calc(100svh * 16 / 9)) }
+    main:fullscreen .controls, main.is-immersive .controls { position: absolute; inset: auto 0 0; opacity: .65 }
+    main .controls:focus-within, main .controls:hover { opacity: 1 }
+  </style>
+</head>
+<body>
+<main>
+  <canvas width="1920" height="1080" role="img" aria-label="处女座启动动画。星光连成星图，随后点亮金色处女座符号。">处女座启动动画 · VIRGO</canvas>
+  <div class="controls" aria-label="播放控制">
+    <button type="button" id="replay">重播</button>
+    <button type="button" id="sound" aria-pressed="false">打开音效</button>
+    <button type="button" id="fullscreen">全屏</button>
+  </div>
+</main>
+<script>
+'use strict'
+const canvas = document.querySelector('canvas')
+const ctx = canvas.getContext('2d', {alpha:false})
+const W = canvas.width, H = canvas.height, X = 960, Y = 464, TAU = 2*Math.PI, DURATION = 8.2
+const IVORY = '#f7ead0', GOLD = '#efc789', GREEN = '#80c8ae'
+const SANS = '"Segoe UI", "Microsoft YaHei", sans-serif'
+const SERIF = '"Palatino Linotype", "Book Antiqua", Georgia, serif'
+const CJK = '"Microsoft YaHei", "PingFang SC", sans-serif'
+const clamp = x=>Math.max(0,Math.min(x,1))
+const mix = (a,b,p)=>a+(b-a)*p
+const smooth = (t,a,b)=>{ const x=clamp((t-a)/(b-a)); return x*x*(3-2*x) }
+const fade = (t,a,b)=>1-smooth(t,a,b)
+function label(value,x,y,size,{font=SANS,color=IVORY,weight=400,spacing=0,align='center',alpha=1}={}) {
+  if(alpha<=0) return
+  ctx.save()
+  ctx.globalAlpha=clamp(alpha)
+  ctx.fillStyle=color
+  ctx.font=weight+' '+size+'px '+font
+  ctx.letterSpacing=spacing+'px'
+  ctx.textAlign=align
+  ctx.textBaseline='middle'
+  ctx.fillText(value,x,y)
+  ctx.restore()
+}
+function line(points,color,alpha=1,width=1) {
+  if(alpha<=0) return
+  ctx.beginPath()
+  for(let i=0;i<points.length;i++) {
+    const [x,y]=points[i]
+    if(i===0) ctx.moveTo(x,y)
+    else ctx.lineTo(x,y)
+  }
+  ctx.strokeStyle=color
+  ctx.globalAlpha=clamp(alpha)
+  ctx.lineWidth=width
+  ctx.stroke()
+  ctx.globalAlpha=1
+}
+function glow(context,x,y,r,stops,alpha=1) {
+  if(alpha<=0 || r<=0) return
+  const g=context.createRadialGradient(x,y,0,x,y,r)
+  for(const [at,color] of stops) g.addColorStop(at,color)
+  context.globalAlpha=clamp(alpha)
+  context.fillStyle=g
+  context.fillRect(x-r,y-r,r*2,r*2)
+  context.globalAlpha=1
+}
+function star(x,y,r,alpha,spike=0,tint=IVORY) {
+  if(alpha<=0) return
+  if(spike>0) {
+    glow(ctx,x,y,r*9+6,[[0,'#ecce99ad'],[.25,'#b9dab84e'],[1,'#adcfb800']],alpha)
+    line([[x-spike,y],[x+spike,y]],tint,.46*alpha,1)
+    line([[x,y-spike],[x,y+spike]],tint,.54*alpha,1)
+  }
+  ctx.globalAlpha=clamp(alpha)
+  ctx.fillStyle=tint
+  ctx.beginPath()
+  ctx.arc(x,y,r,0,TAU)
+  ctx.fill()
+  ctx.globalAlpha=1
+}
+let seed=40625
+function rng() { seed=(Math.imul(seed,1664525)+1013904223)>>>0; return seed/4294967296 }
+const field = Array.from({length:440},()=>({
+  x:rng()*W,y:rng()*H,r:.28+rng()**2*1.8,s:rng()*TAU,a:.14+rng()*.65,d:.4+rng()*2.1,
+}))
+const dust = Array.from({length:175},()=>({
+  a:rng()*TAU,r:180+rng()**.62*625,w:.5+rng()**2*2.3,n:rng(),s:.12+rng()*.85,
+}))
+const stardust=document.createElement('canvas')
+stardust.width=320
+stardust.height=180
+const noise=stardust.getContext('2d')
+const pixels=noise.createImageData(320,180)
+for(let i=0;i<pixels.data.length;i+=4) {
+  const value=rng()
+  pixels.data[i]=value>.5?209:0
+  pixels.data[i+1]=value>.5?225:0
+  pixels.data[i+2]=value>.5?205:0
+  pixels.data[i+3]=Math.round(rng()*19)
+}
+noise.putImageData(pixels,0,0)
+const nodes=[
+  [666,293],[814,389],[740,524],[622,586],[858,554],[939,413],
+  [1052,319],[1114,198],[1224,235],[1193,404],[1280,495],[1400,429],
+]
+const links=[[0,1],[1,2],[2,3],[2,4],[1,5],[4,5],[5,6],[6,7],[7,8],[6,9],[9,10],[10,11]]
+const layout=[
+  {r:350,h:126,angle:-.23,speed:.45,phase:.24},
+  {r:319,h:172,angle:.36,speed:-.52,phase:2.82},
+  {r:300,h:267,angle:-.12,speed:.26,phase:5.17},
+]
+function ellipsePoint(r,h,angle,p,x=X,y=Y) {
+  const u=Math.cos(p)*r,v=Math.sin(p)*h
+  return [x+u*Math.cos(angle)-v*Math.sin(angle),y+u*Math.sin(angle)+v*Math.cos(angle)]
+}
+function sky(t, light, reveal) {
+  ctx.fillStyle='#040909'
+  ctx.fillRect(0,0,W,H)
+  const bg=smooth(t,.04,.91)
+  glow(ctx,918,330,800,[[0,'#1a443a'],[.42,'#0c2923'],[1,'#04141100']],bg)
+  glow(ctx,1252,725,786,[[0,'#11382e'],[.64,'#0b27205d'],[1,'#03110e00']],bg*.85)
+  glow(ctx,445,912,440,[[0,'#2c251d79'],[1,'#211a1100']],bg*.74)
+  glow(ctx,X,Y+52,476,[[0,'#4d5b3866'],[.35,'#357a6260'],[.65,'#21513c42'],[1,'#122b1e00']],light)
+  const v=ctx.createRadialGradient(X,480,280,X,480,1040)
+  v.addColorStop(0,'#03070700')
+  v.addColorStop(.78,'#03070727')
+  v.addColorStop(1,'#020606bd')
+  ctx.fillStyle=v
+  ctx.fillRect(0,0,W,H)
+  const zoom=1+.065*smooth(t,0,3.2)+.037*smooth(t,3.1,8.2)
+  for(const f of field) {
+    const x=X+(f.x-X)*zoom+(t-3.7)*f.d
+    const y=Y+(f.y-Y)*zoom+(t-3.7)*f.d*.21
+    const breathe=.77+.23*Math.sin(t*(.68+f.d*.38)+f.s)
+    star(x,y,f.r,f.a*bg*breathe,f.r>1.9?4:0,f.s>5?GOLD:'#e2f4e3')
+  }
+  for(const p of dust) {
+    const a=p.a+t*.06*(p.n-.4)
+    const [x,y]=ellipsePoint(p.r,p.r*.53,-.33,a)
+    const fleck=p.s*.26*(.6+.4*Math.sin(t*1.67+p.a))*light
+    star(x,y,p.w,fleck,0,p.n>.77?GOLD:GREEN)
+  }
+  ctx.save()
+  ctx.globalAlpha=.35*bg
+  ctx.imageSmoothingEnabled=true
+  ctx.drawImage(stardust,0,0,W,H)
+  ctx.restore()
+  const titleA=smooth(t,.28,1.05)
+  label('十二星座',115,104,25,{font:CJK,spacing:7,align:'left',alpha:titleA*.9})
+  label('06 / 12',1807,104,24,{spacing:6,align:'right',alpha:titleA*.83})
+  line([[115,144],[1807,144]],'#aaa58b',.28*titleA)
+  for(const x of [115,1807]) line([[x,136],[x,153]],GOLD,.59*titleA,1.4)
+  line([[115,966],[439,966]],'#96a497',.26*titleA)
+  line([[1481,966],[1807,966]],'#96a497',.26*titleA)
+  star(115,966,2.0,titleA*.59,0,GOLD)
+  star(1807,966,2.0,titleA*.59,0,GOLD)
+  if(reveal>0) {
+    const a=reveal*fade(t,3.35,4.15)*.16
+    glow(ctx,X,413,680,[[0,'#fff0a56c'],[.3,'#e7bd7836'],[1,'#dec28600']],a)
+  }
+}
+function constellation(t,reveal) {
+  const fadeToBackground=1-.83*reveal
+  const scale=.95+.05*smooth(t,.5,2.6)+.30*reveal
+  const points=nodes.map(([x,y])=>[X+(x-X)*scale,Y+(y-Y)*scale-49*reveal])
+  links.forEach(([a,b],i)=>{
+    const start=.48+i*.136, p=smooth(t,start,start+.61)
+    if(!p) return
+    const from=points[a], to=points[b]
+    const tip=[mix(from[0],to[0],p),mix(from[1],to[1],p)]
+    line([from,tip],GREEN,p*fadeToBackground*.64,1.5)
+    if(p<1) star(tip[0],tip[1],2.5,fadeToBackground*.87,10*p)
+  })
+  points.forEach(([x,y],i)=>{
+    const at=.44+i*.137
+    const p=smooth(t,at,at+.35)
+    const burst=(1-fade(t,at,at+.14))*fade(t,at+.18,at+.57)
+    star(x,y,(i===4||i===9?3.7:2.4)+burst*1.3,fadeToBackground*p,4+burst*13)
+  })
+}
+const glyph = [
+  {d:'M -162,-123 C -139,-119 -134,-96 -134,-71 L -134,90',track:232},
+  {d:'M -134,-63 C -134,-138 -38,-141 -38,-63 L -38,90',track:330},
+  {d:'M -38,-63 C -38,-138 59,-141 59,-63 L 59,65 C 59,126 112,122 142,84 C 168,51 184,11 166,-14 C 145,-44 105,-26 83,11 C 65,41 60,82 39,112 C 18,143 -11,153 -42,154',track:730},
+].map(({d,track})=>({path:new Path2D(d),track}))
+function trace(progress,scale,alpha,t) {
+  if(progress<=0) return
+  ctx.save()
+  ctx.translate(X-4,Y-22)
+  ctx.scale(scale,scale)
+  ctx.lineCap='round'
+  ctx.lineJoin='round'
+  const coating=ctx.createLinearGradient(-112,-147,108,151)
+  for(const [st,cl] of [[0,'#ad7c43'],[.16,'#f3d494'],[.34,'#fff4c5'],[.48,'#c89853'],[.56,'#f5d68d'],[.76,'#e2a965'],[1,'#a46f3e']]) coating.addColorStop(st,cl)
+  const reflected=ctx.createLinearGradient(-169,120,162,-140)
+  reflected.addColorStop(0,'#eedcb044')
+  reflected.addColorStop(.40,'#fff6dfcc')
+  reflected.addColorStop(.75,'#fff8e2ef')
+  reflected.addColorStop(1,'#fff6d866')
+  const traces=[]
+  for(const [i, {path,track}] of glyph.entries()) {
+    const portion=clamp((progress-i*.093)/(1-i*.093))
+    if(!portion) continue
+    traces.push({path,dash:[track*portion,track+5]})
+  }
+  function strokeGlyph(style,width) {
+    ctx.strokeStyle=style
+    ctx.lineWidth=width
+    for(const {path,dash} of traces) {
+      ctx.setLineDash(dash)
+      ctx.stroke(path)
+    }
+  }
+    ctx.globalAlpha=alpha*.45
+    ctx.shadowColor='#e9ab55a0'
+    ctx.shadowBlur=29
+    strokeGlyph('#cf9752',25)
+    ctx.shadowBlur=0
+    ctx.globalAlpha=alpha
+    strokeGlyph('#372719',29)
+    strokeGlyph(coating,23)
+    strokeGlyph(reflected,3.2)
+    if(t>3.65 && t<5.75) {
+      const shift=mix(-218,230,smooth(t,3.65,5.75))
+      const gleam=ctx.createLinearGradient(shift-29,0,shift+29,0)
+      gleam.addColorStop(0,'#fff7d000')
+      gleam.addColorStop(.47,'#fff3c8ad')
+      gleam.addColorStop(.52,'#fff8e4ef')
+      gleam.addColorStop(1,'#fff3c800')
+      strokeGlyph(gleam,18)
+  }
+  ctx.restore()
+}
+function orbits(t,visible,foreground) {
+  if(!visible) return
+  layout.forEach(({r,h,angle,speed,phase},i)=>{
+    const spin=phase+t*speed
+    const zoom=.79+.21*smooth(t,2.35,4.9)
+    const p=(a)=>ellipsePoint(r*zoom,h*zoom,angle,a)
+    const full=Array.from({length:99},(_,j)=>p(j/98*TAU))
+    if(!foreground) {
+      line(full,i===1?GREEN:'#dbc390',visible*(.24+i*.035))
+      const dynamic=Array.from({length:30},(_,j)=>p(spin+j*.021))
+      for(let j=1;j<dynamic.length;j++) line([dynamic[j-1],dynamic[j]],i===1?GREEN:GOLD,visible*j/37,1.5)
+      const [x,y]=dynamic.at(-1)
+      star(x,y,i===1?2.8:2.2,visible*.94,7)
+    } else if(i<2) {
+      const lower=Array.from({length:32},(_,j)=>p(.24+j*.059))
+      line(lower,i===0?GOLD:GREEN,visible*.32,1.1)
+    }
+  })
+  if(!foreground) {
+    for(let i=0;i<84;i++) {
+      const a=i/84*TAU
+      const rad=308+.5*Math.sin(t)
+      line([ellipsePoint(rad,rad,-.19,a),ellipsePoint(rad+(i%7===0?10:4),rad+(i%7===0?10:4),-.19,a)],GOLD,visible*(i%7===0?.30:.12))
+    }
+  }
+}
+function titles(t) {
+  const a=smooth(t,4.00,5.24)
+  const y=779+(1-a)*22
+  const text='VIRGO'
+  if(a>0) {
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(0,683,W,167)
+    ctx.clip()
+    label(text,973,y,145,{font:SERIF,spacing:28,alpha:a})
+    ctx.restore()
+  }
+  const second=smooth(t,4.83,5.78)
+  const split=86*second
+  line([[X-79-split,900],[X-79,900]],GOLD,.57*second,1.2)
+  line([[X+79,900],[X+79+split,900]],GOLD,.57*second,1.2)
+  label('处 女 座',960,901,28,{font:CJK,spacing:5,alpha:second})
+}
+function render(t) {
+  const energy=smooth(t,1.66,3.32)
+  const reveal=smooth(t,2.53,3.88)
+  sky(t,energy,reveal)
+  constellation(t,reveal)
+  const orbit=smooth(t,2.38,4.14)
+  orbits(t,orbit,false)
+  const flash=smooth(t,2.89,3.30)*fade(t,3.34,4.04)
+  glow(ctx,X,442,256,[[0,'#f8d17d7a'],[.31,'#e6bc6754'],[1,'#e1b96c00']],flash)
+  trace(smooth(t,2.65,4.18),1.15+.10*smooth(t,2.7,4.3),smooth(t,2.64,3.20),t)
+  orbits(t,orbit,true)
+  const spark=smooth(t,3.40,3.62)*fade(t,3.64,4.25)
+  star(X+196,470,4.8,spark,27)
+  titles(t)
+}
+const score=[
+  [.21,1.85,47,65,.105,'sine',0],
+  [.54,.72,587.33,552,.045,'sine',-.38],
+  [.91,.69,740,711,.032,'sine',.23],
+  [1.24,1.0,880,846,.037,'sine',-.16],
+  [1.58,.91,1108.73,1048,.031,'sine',.45],
+  [2.04,1.36,146.83,155.56,.12,'triangle',-.14],
+  [2.69,1.48,61.74,43.65,.21,'sine',0],
+  [3.13,2.38,146.83,146.83,.117,'sine',-.21],
+  [3.25,2.15,220,220,.087,'sine',.22],
+  [3.36,2.26,293.66,293.66,.075,'sine',-.15],
+  [3.47,2.4,369.99,369.99,.053,'triangle',.19],
+  [3.60,1.92,440,440,.047,'sine',.27],
+  [4.22,1.7,587.33,587.33,.067,'sine',-.2],
+  [4.42,1.3,740,739,.037,'sine',.24],
+  [4.72,1.86,880,877,.032,'sine',.08],
+  [5.30,1.7,1108.73,1104,.025,'sine',.22],
+]
+function sound(context,destination,origin) {
+  for(const [at,len,f0,f1,volume,type,pan] of score) {
+    const start=origin+at
+    const tone=context.createOscillator(), gain=context.createGain(), stereo=context.createStereoPanner()
+    tone.type=type
+    tone.frequency.setValueAtTime(f0,start)
+    tone.frequency.exponentialRampToValueAtTime(f1,start+len)
+    gain.gain.setValueAtTime(.0001,start)
+    gain.gain.exponentialRampToValueAtTime(volume,start+Math.min(.14,len*.15))
+    gain.gain.exponentialRampToValueAtTime(.0001,start+len)
+    stereo.pan.value=pan
+    tone.connect(gain).connect(stereo).connect(destination)
+    tone.start(start)
+    tone.stop(start+len+.01)
+  }
+}
+const replay = document.querySelector('#replay')
+const audioButton = document.querySelector('#sound')
+const fullscreen = document.querySelector('#fullscreen')
+let start=0, frame=0, audio=null, enabled=false, generation=0
+async function play() {
+  const attempt=++generation
+  cancelAnimationFrame(frame)
+  if(audio) {
+    const previous=audio
+    audio=null
+    await previous.close()
+  }
+  if(attempt!==generation) return
+  if(enabled) {
+    try {
+      audio=new AudioContext({sampleRate:48000})
+      await audio.resume()
+      if(attempt!==generation) return
+      sound(audio,audio.destination,audio.currentTime+.04)
+    } catch (error) {
+      enabled=false
+      audioButton.setAttribute('aria-pressed','false')
+      audioButton.textContent='打开音效'
+    }
+  }
+  if(attempt!==generation) return
+  start=performance.now()
+  const tick=now=>{
+    const t=Math.min(DURATION,(now-start)/1000)
+    render(t)
+    if(t<DURATION) frame=requestAnimationFrame(tick)
+  }
+  frame=requestAnimationFrame(tick)
+}
+replay.addEventListener('click',play)
+audioButton.addEventListener('click',()=>{
+  enabled=!enabled
+  audioButton.setAttribute('aria-pressed',String(enabled))
+  audioButton.textContent=enabled?'关闭音效':'打开音效'
+  if(enabled) play()
+  else if(audio) {
+    const previous=audio
+    audio=null
+    previous.close()
+  }
+})
+const stage=document.querySelector('main')
+function updateFullscreenLabel() {
+  const expanded=!!document.fullscreenElement || stage.classList.contains('is-immersive')
+  fullscreen.textContent=expanded?'退出全屏':'全屏'
+  fullscreen.setAttribute('aria-pressed',String(expanded))
+}
+fullscreen.addEventListener('click',async()=>{
+  if(document.fullscreenElement) {
+    await document.exitFullscreen()
+  } else if(stage.classList.contains('is-immersive')) {
+    stage.classList.remove('is-immersive')
+  } else {
+    try { await stage.requestFullscreen() }
+    catch (error) { stage.classList.add('is-immersive') }
+  }
+  updateFullscreenLabel()
+})
+document.addEventListener('fullscreenchange',updateFullscreenLabel)
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape' && stage.classList.contains('is-immersive')) {
+    stage.classList.remove('is-immersive')
+    updateFullscreenLabel()
+  }
+})
+updateFullscreenLabel()
+if(!window.__capture) document.fonts.ready.then(()=>{
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches) render(DURATION)
+  else play()
+})
+</script>
+</body>
+</html>
